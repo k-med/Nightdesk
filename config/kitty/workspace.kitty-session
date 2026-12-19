@@ -1,0 +1,7 @@
+# The directory comes from term-workspace, never from interpolated session text.
+new_tab Workspace
+layout splits
+launch --title=Codex codex
+focus
+launch --location=vsplit --title=Files yazi
+launch --location=hsplit fish

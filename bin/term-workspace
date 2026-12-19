@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Run a fresh window so closing the calling tab does not take the workspace down.
+set -euo pipefail
+if [[ ${1:-} == --help ]] || (( $# > 1 )); then
+    echo "Usage: term-workspace [directory]"
+    (( $# <= 1 )) && exit 0 || exit 2
+fi
+config=${KITTY_CONFIG_DIRECTORY:-${XDG_CONFIG_HOME:-$HOME/.config}/kitty}
+session=$config/workspace.kitty-session
+if [[ ! -f $session ]]; then
+    echo "Missing Kitty session file at $session" >&2
+    exit 1
+fi
+cd -- "${1:-.}"
+exec kitty --detach --directory "$PWD" --session "$session"

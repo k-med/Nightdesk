@@ -1,0 +1,684 @@
+#!/usr/bin/env python3
+"""Local album browser with mpv playback and Kitty graphics."""
+
+import argparse
+import base64
+import concurrent.futures
+import curses
+import fcntl
+import hashlib
+import json
+import os
+import re
+import select
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import termios
+import threading
+import unicodedata
+from pathlib import Path
+
+FORMATS = {
+    "aac",
+    "aif",
+    "aiff",
+    "alac",
+    "ape",
+    "flac",
+    "m4a",
+    "mp3",
+    "ogg",
+    "oga",
+    "opus",
+    "wav",
+    "wma",
+    "wv",
+}
+BINS = 64
+FPS = 16
+BLOCKS = " ▁▂▃▄▅▆▇█"
+SAGE, IRIS, DIM, INK, PEACH, FOCUS = range(1, 7)
+
+
+def clean(s):
+    return "".join(c if c.isprintable() else " " for c in s).strip()
+
+
+def natural(s):
+    return [int(p) if p.isdigit() else p for p in re.split(r"([0-9]+)", s.casefold())]
+
+
+def ordinal(s):
+    m = re.search(r"[0-9]+", s)
+    return int(m[0]) if m else 0
+
+
+def probe(path):
+    result = subprocess.run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-protocol_whitelist",
+            "file",
+            "-of",
+            "json",
+            "-show_entries",
+            "format=duration:format_tags:stream=codec_type:stream_tags",
+            str(path),
+        ],
+        capture_output=True,
+        timeout=15,
+        check=True,
+    )
+    data = json.loads(result.stdout)
+    audio = next(s for s in data["streams"] if s["codec_type"] == "audio")
+    fmt = data.get("format", {})
+    tags = {
+        k.lower().replace(" ", "_"): clean(v)
+        for section in (fmt, audio)
+        for k, v in section.get("tags", {}).items()
+    }
+    return {
+        "artist": tags.get("album_artist")
+        or tags.get("albumartist")
+        or tags.get("artist")
+        or "Unknown artist",
+        "album": tags.get("album") or clean(path.parent.name),
+        "title": tags.get("title") or clean(path.stem),
+        "year": (tags.get("date") or tags.get("year") or "")[:4],
+        "disc": ordinal(tags.get("disc", "")),
+        "track": ordinal(tags.get("track", "")),
+        "seconds": max(0, int(float(fmt.get("duration", 0)))),
+    }
+
+
+def library(root, progress=None):
+    """Refresh changed files only. Keep file paths and tags in a user-private cache."""
+    cache = Path(os.getenv("XDG_CACHE_HOME") or Path.home() / ".cache") / "term-albums"
+    folder_id = hashlib.sha256(os.fsencode(root)).hexdigest()[:24]
+    index = cache / f"tags-v1-{folder_id}.json"
+    try:
+        old = json.loads(index.read_text())
+    except (OSError, ValueError):
+        old = {}
+    paths = [p for p in root.rglob("*") if p.suffix[1:].lower() in FORMATS and p.is_file()]
+
+    def read(path):
+        try:
+            stat = path.stat()
+            stamp = [stat.st_mtime_ns, stat.st_size]
+            meta = old.get(str(path))
+            if meta and meta["stamp"] == stamp:
+                return meta
+            return dict(path=str(path), stamp=stamp, **probe(path))
+        except (OSError, subprocess.SubprocessError, ValueError, StopIteration, KeyError):
+            return None
+
+    tracks = {}
+    groups = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        futures = [pool.submit(read, p) for p in paths]
+        try:
+            for i, future in enumerate(concurrent.futures.as_completed(futures), 1):
+                t = future.result()
+                if t:
+                    tracks[t["path"]] = t
+                    groups.setdefault((t["artist"], t["album"]), []).append(t)
+                if progress and (i % 25 == 0 or i == len(paths)):
+                    progress(i, len(paths))
+        finally:
+            for f in futures:
+                f.cancel()
+    if tracks != old:
+        try:
+            cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile("w", dir=cache, delete=False) as out:
+                json.dump(tracks, out)
+            os.replace(out.name, index)
+        except OSError:
+            pass
+    for album in groups.values():
+        album.sort(key=lambda t: (t["disc"] or 1, t["track"], natural(t["path"])))
+    return dict(sorted(groups.items(), key=lambda pair: tuple(map(natural, pair[0]))))
+
+
+def cover(tracks):
+    """Prefer folder art, then extract an embedded cover. Preserve aspect ratio."""
+    folder = Path(tracks[0]["path"]).parent
+    try:
+        names = {p.name.lower(): p for p in folder.iterdir() if p.is_file()}
+    except OSError:
+        names = {}
+    paths = [
+        names[n + "." + ext]
+        for n in ("cover", "folder", "front", "album")
+        for ext in ("jpg", "jpeg", "png", "webp")
+        if n + "." + ext in names
+    ]
+    paths.append(tracks[0]["path"])
+    for path in paths:
+        try:
+            png = subprocess.check_output(
+                [
+                    "ffmpeg",
+                    "-nostdin",
+                    "-v",
+                    "error",
+                    "-protocol_whitelist",
+                    "file",
+                    "-i",
+                    str(path),
+                    "-map",
+                    "0:v:0",
+                    "-frames:v",
+                    "1",
+                    "-vf",
+                    (
+                        "scale=640:640:force_original_aspect_ratio=decrease,"
+                        "pad=640:640:(ow-iw)/2:(oh-ih)/2:color=0x17181b"
+                    ),
+                    "-c:v",
+                    "png",
+                    "-threads",
+                    "1",
+                    "-f",
+                    "image2pipe",
+                    "-",
+                ],
+                stderr=subprocess.DEVNULL,
+                timeout=5,
+            )
+            if png:
+                return base64.b64encode(png)
+        except (OSError, subprocess.SubprocessError):
+            continue
+    return None
+
+
+def cell_ratio():
+    """Kitty reports both the pixel and the cell dimensions of this pane."""
+    try:
+        size = fcntl.ioctl(sys.stdout, termios.TIOCGWINSZ, bytes(8))
+        rows, cols, px, py = struct.unpack("HHHH", size)
+        if all((rows, cols, px, py)):
+            return (py * cols) / (px * rows)
+    except (OSError, ValueError):
+        pass
+    return 2.0
+
+
+class Artwork:
+    def __init__(self, enabled):
+        self.enabled = enabled
+        self.position = None
+        self.source = None
+        self.data = None
+
+    def clear(self):
+        if self.position:
+            sys.stdout.write("\033_Ga=d,d=I,i=9126,q=2\033\\")
+            sys.stdout.flush()
+            self.position = None
+
+    def show(self, tracks, position):
+        if not self.enabled or not position:
+            self.clear()
+            return
+        if self.source != tracks[0]["path"]:
+            self.clear()
+            self.source = tracks[0]["path"]
+            self.data = cover(tracks)
+        if self.data and position != self.position:
+            self.clear()
+            x, y, w, h = position
+            sys.stdout.write(f"\0337\033[{y + 1};{x + 1}H")
+            for i in range(0, len(self.data), 4096):
+                params = f"a=T,f=100,i=9126,c={w},r={h},C=1,q=2," if not i else ""
+                more = int(i + 4096 < len(self.data))
+                chunk = self.data[i : i + 4096].decode("ascii")
+                sys.stdout.write(f"\033_G{params}m={more};{chunk}\033\\")
+            sys.stdout.write("\0338")
+            sys.stdout.flush()
+            self.position = position
+
+
+class Spectrum:
+    """Decode ahead and sample the real FFT at the mpv playback position."""
+
+    def __init__(self):
+        self.frames = []
+        self.proc = None
+
+    def stop(self):
+        if self.proc:
+            self.proc.terminate()
+            self.proc.wait()
+            self.proc = None
+
+    def start(self, path):
+        self.stop()
+        self.frames = []
+        # 16384 Hz / 1024 samples per window = 16 non-overlapping FFTs per second.
+        filt = (
+            "[0:a:0]aresample=16384,showfreqs=s=64x32:r=16:colors=white:"
+            "ascale=log:fscale=log:win_size=1024:overlap=0,format=gray"
+        )
+        self.proc = subprocess.Popen(
+            [
+                "ffmpeg",
+                "-nostdin",
+                "-v",
+                "error",
+                "-protocol_whitelist",
+                "file",
+                "-i",
+                path,
+                "-filter_complex",
+                filt,
+                "-threads",
+                "1",
+                "-f",
+                "rawvideo",
+                "-",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
+        threading.Thread(target=self.decode, args=(self.proc, self.frames), daemon=True).start()
+
+    @staticmethod
+    def decode(proc, frames):
+        with proc.stdout as pipe:
+            while len(frame := pipe.read(BINS * 32)) == BINS * 32:
+                frames.append(bytes(frame[i::BINS].count(255) for i in range(BINS)))
+
+    def at(self, seconds):
+        idx = max(0, int(seconds * FPS))
+        return self.frames[min(idx, len(self.frames) - 1)] if self.frames else bytes(BINS)
+
+
+class Player:
+    def __init__(self, silent):
+        self.album = None
+        self.props = {"volume": 85, "idle-active": True}
+        self.partial = b""
+        self.spectrum = Spectrum()
+        self.error = ""
+        self.sock, child = socket.socketpair()
+        self.proc = None
+        try:
+            with child:
+                self.proc = subprocess.Popen(
+                    [
+                        "mpv",
+                        "--idle=yes",
+                        "--no-config",
+                        "--no-video",
+                        "--no-terminal",
+                        "--gapless-audio=yes",
+                        "--volume=85",
+                        "--no-ytdl",
+                        "--no-load-scripts",
+                        f"--input-ipc-client=fd://{child.fileno()}",
+                        *(["--ao=null"] if silent else []),
+                    ],
+                    pass_fds=(child.fileno(),),
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            for prop in ("pause", "time-pos", "volume", "playlist-pos", "path", "idle-active"):
+                self.command("observe_property", 1, prop)
+        except BaseException:
+            self.close()
+            raise
+
+    def command(self, *args):
+        self.sock.sendall(json.dumps({"command": args}).encode() + b"\n")
+
+    def play(self, key, tracks):
+        self.error = ""
+        self.album = key
+        self.command("set_property", "pause", False)
+        for i, track in enumerate(tracks):
+            self.command("loadfile", track["path"], "append" if i else "replace")
+
+    def poll(self):
+        before = self.props.get("path")
+        while select.select([self.sock], [], [], 0)[0]:
+            part = self.sock.recv(65536)
+            if not part:
+                raise RuntimeError("mpv disconnected. Check your mpv version and audio device.")
+            *events, self.partial = (self.partial + part).split(b"\n")
+            for raw in events:
+                event = json.loads(raw)
+                if event.get("event") == "property-change":
+                    self.props[event["name"]] = event.get("data")
+                if event.get("file_error") or event.get("reason") == "error":
+                    self.error = "Playback failed. Check the file and output device."
+        path = self.props.get("path")
+        if path != before:
+            if path:
+                self.spectrum.start(path)
+            else:
+                self.spectrum.stop()
+
+    def close(self):
+        self.spectrum.stop()
+        self.sock.close()
+        if self.proc is None:
+            return
+        try:
+            self.proc.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            self.proc.wait()
+
+
+def count_label(items, noun):
+    return f"{len(items)} {noun}" + ("" if len(items) == 1 else "s")
+
+
+def stamp(seconds):
+    mins, secs = divmod(int(seconds), 60)
+    return f"{mins}:{secs:02}"
+
+
+def crop(text, width):
+    result = ""
+    for c in text:
+        width -= 2 if unicodedata.east_asian_width(c) in "WF" else 1
+        if width < 0:
+            break
+        result += c
+    return result
+
+
+def visible(length, cursor, count):
+    first = max(0, min(length - count, cursor - count // 2))
+    return range(first, min(first + count, length))
+
+
+class Browser:
+    def __init__(self, albums):
+        self.albums = albums
+        self.artists = {}
+        for artist, album in albums:
+            self.artists.setdefault(artist, []).append(album)
+        self.names = list(self.artists)
+        self.row = [0, 0]
+        self.focus = 0
+        self.mode = 1
+        self.query = None
+
+    @property
+    def key(self):
+        artist = self.names[self.row[0]]
+        return (artist, self.artists[artist][self.row[1]])
+
+    def handle(self, key, player):
+        if self.query is not None:
+            if key in ("\n", "\r", "KEY_ENTER", "\x1b"):
+                self.query = None
+            elif key in ("KEY_BACKSPACE", "\x7f", "\b"):
+                self.query = self.query[:-1]
+            elif len(key) == 1 and key.isprintable():
+                self.query += key
+            if self.query:
+                for artist, title in self.albums:
+                    if self.query.casefold() in f"{artist} {title}".casefold():
+                        self.row = [self.names.index(artist), self.artists[artist].index(title)]
+                        break
+            return
+        if key == "/":
+            self.query = ""
+        elif key in ("h", "KEY_LEFT", "l", "KEY_RIGHT", "\t"):
+            self.focus = 1 - self.focus if key == "\t" else int(key in ("l", "KEY_RIGHT"))
+        elif key in ("j", "KEY_DOWN", "k", "KEY_UP"):
+            size = len(self.artists[self.key[0]]) if self.focus else len(self.names)
+            self.row[self.focus] = (
+                self.row[self.focus] + (1 if key in ("j", "KEY_DOWN") else -1)
+            ) % size
+            if self.focus == 0:
+                self.row[1] = 0
+        elif key in ("\n", "\r", "KEY_ENTER"):
+            player.play(self.key, self.albums[self.key])
+        elif key == " ":
+            if player.props.get("idle-active"):
+                player.play(self.key, self.albums[self.key])
+            else:
+                player.command("cycle", "pause")
+        elif key in ("p", "n"):
+            player.command("playlist-next" if key == "n" else "playlist-prev", "weak")
+        elif key in ("[", "]"):
+            player.command("seek", 10 if key == "]" else -10, "relative")
+        elif key in ("+", "=", "-"):
+            player.command("add", "volume", -5 if key == "-" else 5)
+        elif key == "v":
+            self.mode = (self.mode - 1) % 3
+        elif key == "g" and player.album:
+            artist, album = player.album
+            self.row = [self.names.index(artist), self.artists[artist].index(album)]
+
+    def draw(self, screen, player, art):
+        rows, width = screen.getmaxyx()
+        screen.erase()
+
+        def put(y, x, text, color=INK, limit=None, bold=False):
+            if y < 0 or y >= rows or x >= width - 1:
+                return
+            size = min(width - x - 1, limit if limit is not None else width)
+            style = curses.color_pair(color) | (curses.A_BOLD if bold else 0)
+            screen.addstr(y, x, crop(text, size), style)
+
+        if width < 48 or rows < 18:
+            art.clear()
+            put(0, 0, "Enlarge to 48 × 18   ·   q quit", SAGE)
+            screen.refresh()
+            return
+        props = player.props
+        ix = props.get("playlist-pos")
+        playing = player.album and ix is not None and 0 <= ix < len(self.albums[player.album])
+        track = self.albums[player.album][ix] if playing else None
+        seconds = props.get("time-pos") or 0
+        artist, album = self.key
+        tracks = self.albums[self.key]
+        put(1, 2, "◉  ALBUMS", SAGE, bold=True)
+        if width >= 78:
+            artists = count_label(self.names, "artist")
+            albums = count_label(self.albums, "album")
+            put(1, 16, f"{artists}   /   {albums}", DIM)
+        status = ("PAUSED" if props.get("pause") else "PLAYING") if track else "LIBRARY"
+        put(1, width - 24, f"{status:>7}    VOL  {int(props.get('volume') or 0):3}%", IRIS)
+        put(3, 2, "─" * (width - 4), DIM)
+
+        bars = min(6, max(2, rows // 7)) if self.mode != 2 else 0
+        body = rows - 11 - bars
+        wide = width >= 94
+        col = min(31, width // 4) if wide else min(28, width // 2 - 2)
+        half = body // 2
+        for section, values in enumerate([self.names, self.artists[artist]]):
+            start = 5 + half * section
+            n = max(1, (body - half if section else half) - 2)
+            active = self.focus == section
+            label = ("ALBUM ARTIST", "ALBUM")[section]
+            put(start, 2, ("● " if active else "  ") + label, SAGE if active else IRIS, col - 1, True)
+            current = self.row[section]
+            for j, i in enumerate(visible(len(values), current, n)):
+                selected = i == current
+                color = FOCUS if active and selected else IRIS if selected else INK
+                put(start + 1 + j, 2, ("  " + values[i]).ljust(col - 1), color, col - 1)
+
+        center = col + 4
+        ratio = cell_ratio()
+        available = width - center - (32 if wide else 2)
+        ah = min(body - 1, int(available / ratio))
+        aw = round(ah * ratio)
+        position = (center, 5, aw, ah) if ah >= 6 and art.enabled else None
+        if not position or wide:
+            x = center + (aw + 3 if position else 0)
+            space = width - x - 2
+            fmt = Path(tracks[0]["path"]).suffix[1:].upper()
+            year = tracks[0]["year"]
+            duration = stamp(sum(t["seconds"] for t in tracks))
+            put(5, x, album, SAGE, space, True)
+            put(6, x, artist, IRIS, space)
+            put(
+                7,
+                x,
+                "  ·  ".join(filter(None, [year, fmt, count_label(tracks, "track"), duration])),
+                DIM,
+                space,
+            )
+            highlight = ix if track and self.key == player.album else -1
+            for j, i in enumerate(visible(len(tracks), max(0, highlight), body - 5)):
+                t = tracks[i]
+                y = 9 + j
+                put(y, x, "▶ " if i == highlight else f"{i + 1:02}", SAGE if i == highlight else DIM)
+                put(y, x + 4, t["title"], SAGE if i == highlight else INK, space - 11, i == highlight)
+                put(y, width - 8, stamp(t["seconds"]).rjust(6), DIM)
+        if position:
+            put(5 + ah // 2, center + aw // 2 - 5, "NO ARTWORK", DIM)
+        base = rows - 5 - bars
+        put(base, 2, "─" * (width - 4), DIM)
+        info = player.error or (
+            "Enter to play the selected album"
+            if not track
+            else f"{track['title']}    /    {player.album[0]}  ·  {player.album[1]}"
+        )
+        put(base + 1, 2, info, SAGE if not player.error else PEACH, width - 21, True)
+        if track:
+            put(base + 1, width - 16, f"{stamp(seconds):>5} / {stamp(track['seconds'])}", IRIS)
+        levels = player.spectrum.at(seconds) if track else bytes(BINS)
+        count = min(BINS, (width - 4) // 2)
+        for i in range(count):
+            x = 2 + (width - 6) * i // (count - 1)
+            if self.mode == 1:
+                band, size = abs(2 * i + 1 - count) // 2, (count + 1) // 2
+            else:
+                band, size = i, count
+            level = max(levels[band * BINS // size : (band + 1) * BINS // size])
+            for j in range(bars):
+                v = min(8, max(1 if not j else 0, level * bars // 4 - j * 8))
+                put(rows - 4 - j, x, BLOCKS[v], SAGE if i < count // 2 else IRIS)
+        filled = min(width - 4, int((width - 4) * seconds / max(1, track["seconds"]))) if track else 0
+        put(rows - 3, 2, "━" * filled, SAGE)
+        put(rows - 3, 2 + filled, "─" * (width - 4 - filled), DIM)
+        help_line = "Tab browse  / find  Enter play  Space pause  n/p track  [ ] seek  + − volume  v visual  g playing  q quit"
+        if self.query is not None:
+            put(rows - 1, 2, "Find artist or album  /  " + self.query + "▏", SAGE)
+        else:
+            put(
+                rows - 1,
+                2,
+                help_line if width >= 111 else "Tab browse  Enter play  / find  q quit",
+                IRIS,
+            )
+        screen.refresh()
+        art.show(tracks, position)
+
+
+def run(screen, args, albums):
+    curses.curs_set(0)
+    curses.use_default_colors()
+    colors = (151, 146, 245, 252, 216, 234) if curses.COLORS >= 256 else (2, 5, 6, 7, 3, 0)
+    for i, color in enumerate(colors, 1):
+        curses.init_pair(i, color, colors[0] if i == FOCUS else -1)
+    screen.timeout(65)
+    browser = Browser(albums)
+    player = Player(args.silent)
+    art = Artwork(
+        not args.no_art and ("KITTY_WINDOW_ID" in os.environ or os.getenv("TERM") == "xterm-kitty")
+    )
+    try:
+        if args.play:
+            player.play(browser.key, albums[browser.key])
+        while True:
+            player.poll()
+            browser.draw(screen, player, art)
+            try:
+                key = screen.get_wch()
+                if isinstance(key, int):
+                    key = curses.keyname(key).decode("ascii", "ignore")
+            except curses.error:
+                continue
+            if browser.query is None and key in ("q", "Q"):
+                break
+            if key == "KEY_RESIZE":
+                art.clear()
+            browser.handle(key, player)
+    finally:
+        art.clear()
+        player.close()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "directory", type=Path, nargs="?", default=os.getenv("TERMINAL_MUSIC_DIR") or "~/Music"
+    )
+    parser.add_argument("--play", action="store_true", help="play the first album immediately")
+    parser.add_argument("--list", action="store_true", help="print album index as JSON and exit")
+    parser.add_argument("--silent", action="store_true", help="send mpv audio to a null device")
+    parser.add_argument("--no-art", action="store_true", help="disable Kitty cover art")
+    args = parser.parse_args()
+    root = Path(args.directory).expanduser().resolve()
+    if not args.list and not (sys.stdin.isatty() and sys.stdout.isatty()):
+        parser.error("Use an interactive terminal or pass --list.")
+    for tool in ["ffprobe"] if args.list else ["mpv", "ffprobe", "ffmpeg"]:
+        if not shutil.which(tool):
+            parser.error(f"Missing dependency: {tool}")
+
+    def progress(done, total):
+        filled = 25 * done // total
+        print(
+            f"\r  ◉  ALBUMS   {'━' * filled}{'─' * (25 - filled)}   {done} / {total} tracks",
+            end="",
+            file=sys.stderr,
+            flush=True,
+        )
+
+    show = not args.list and sys.stderr.isatty()
+    while True:
+        if root.is_dir():
+            if show:
+                print("  Indexing your music library…", file=sys.stderr)
+            albums = library(root, progress if show else None)
+            if show:
+                print(file=sys.stderr)
+            if albums or args.list:
+                break
+        if not show:
+            parser.error("Supply a music folder or set TERMINAL_MUSIC_DIR.")
+        print(f"  No playable albums in {clean(str(root))}.")
+        print("  For a permanent location, set TERMINAL_MUSIC_DIR in Kitty's environment.")
+        try:
+            folder = input("  Music folder for this session (Enter to quit) › ").strip()
+        except EOFError:
+            return
+        if not folder:
+            return
+        root = Path(folder).expanduser().resolve()
+    if args.list:
+        print(
+            json.dumps(
+                [{"artist": a, "album": b, "tracks": tracks} for (a, b), tracks in albums.items()],
+                indent=2,
+            )
+        )
+    else:
+        curses.wrapper(run, args, albums)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass
+    except (OSError, RuntimeError, curses.error) as exc:
+        sys.exit(f"term-albums: {exc}")

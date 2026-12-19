@@ -1,0 +1,38 @@
+[mgr]
+cwd = { fg = "#a7d8b0", bold = true }
+border_style = { fg = "#393841" }
+find_keyword = { fg = "#f1cea1", bold = true, underline = true }
+find_position = { fg = "#d0b9ec", bold = true }
+marker_selected = { fg = "#d6b28b", bg = "#d6b28b" }
+count_selected = { fg = "#101113", bg = "#d6b28b" }
+
+[tabs]
+active = { fg = "#101113", bg = "#a7d8b0", bold = true }
+inactive = { fg = "#b7b5c1", bg = "#292931" }
+
+[mode]
+normal_main = { fg = "#101113", bg = "#a7d8b0", bold = true }
+normal_alt = { fg = "#a7d8b0", bg = "#292931" }
+select_main = { fg = "#101113", bg = "#d6b28b", bold = true }
+select_alt = { fg = "#d6b28b", bg = "#292931" }
+unset_main = { fg = "#101113", bg = "#d28379", bold = true }
+unset_alt = { fg = "#d28379", bg = "#292931" }
+
+[indicator]
+parent = { fg = "#c1bfb9", bg = "#292931" }
+current = { fg = "#e1ffe5", bg = "#4a4253", bold = true }
+preview = { fg = "#a7d8b0", underline = true }
+
+[which]
+border = { fg = "#88b8b3" }
+cand = { fg = "#a7d8b0", bold = true }
+desc = { fg = "#c1bfb9" }
+
+[filetype]
+prepend_rules = [
+  { mime = "folder/*", fg = "#8aa5cc", bold = true },
+  { mime = "audio/*", fg = "#a7d8b0" },
+  { mime = "image/*", fg = "#b39fcd" },
+  { mime = "video/*", fg = "#88b8b3" },
+  { url = "*.{pdf,docx,pptx,xlsx,odt,ods,odp}", fg = "#d6b28b" },
+]

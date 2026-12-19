@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Interactive pickers and the searchable Kitty shortcut sheet."""
+
+import argparse
+from contextlib import redirect_stdout
+import io
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import subprocess as sp
+import sys
+
+HOME = Path.home()
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", HOME / ".config"))
+KITTY = Path(os.environ.get("KITTY_CONFIG_DIRECTORY", CONFIG / "kitty"))
+SAGE = "\033[38;2;167;216;176m"
+LILAC = "\033[38;2;179;159;205m"
+STEEL = "\033[38;2;138;165;204m"
+RESET = "\033[0m"
+
+
+def keys(width):
+    """Render one column in narrow splits, two in wider terminals."""
+    cols = 2 if width >= 80 else 1
+    margin = "  " if width >= 40 else ""
+    line = "─" * min(76, max(20, width - 4))
+    print(f"\n{margin}{SAGE}KITTY   /   QUICK KEYS{RESET}")
+    print(f"{margin}{STEEL}Hold Ctrl+Shift except *{RESET}")
+    print(f"{margin}{STEEL}{line}{RESET}")
+    groups = (KITTY / "keys.txt").read_text().split("# ")
+    for group in groups:
+        if not group.strip():
+            continue
+        name, *items = group.strip().splitlines()
+        print(f"{margin}{LILAC}{name.upper()}{RESET}")
+        for start in range(0, len(items), cols):
+            cells = []
+            for item in items[start:start + cols]:
+                key, text = item[:14], item[14:]
+                cells.append(f"{SAGE}{key}{RESET}{text:<24}")
+            print(margin + "".join(cells).rstrip())
+        print()
+    print(f"{margin}{STEEL}{line}{RESET}")
+    print(f"{margin}{SAGE}q{RESET} close    {SAGE}/{RESET} search    {SAGE}n{RESET} next match")
+
+
+def picker(title, source, *, nul=True):
+    # Avoid interpreting custom multi-selection, preview or execute actions.
+    opts = ["fzf", "--no-multi", "--layout=reverse", "--border=rounded",
+            "--color=fg:#d3d2ca,fg+:#a7d8b0,bg+:#292931,hl:#b39fcd,hl+:#b6e9bb",
+            "--prompt", title + "  ›  "]
+    if nul:
+        opts.extend(["--read0", "--print0"])
+    env = dict(os.environ, FZF_DEFAULT_OPTS="", FZF_DEFAULT_OPTS_FILE="")
+    data = {"input": source} if isinstance(source, bytes) else {"stdin": source}
+    result = sp.run(opts, stdout=sp.PIPE, env=env, **data)
+    if result.returncode in (1, 130):
+        raise SystemExit(0)
+    result.check_returncode()
+    return result.stdout.removesuffix(b"\0" if nul else b"\n")
+
+
+def find(project=False):
+    root = Path.cwd()
+    if project:
+        default = HOME / "Projects"
+        root = Path(os.environ.get("TERMINAL_PROJECTS", default if default.is_dir() else HOME)).expanduser()
+    fd = shutil.which("fd") or "fdfind"
+    filters = ["--type", "d", "--max-depth", "2"] if project else ["--type", "f"]
+    with sp.Popen([fd, "--print0", *filters], cwd=root, stdout=sp.PIPE) as items:
+        try:
+            name = picker("Project" if project else "Open", items.stdout)
+        finally:
+            items.stdout.close()
+    path = root / os.fsdecode(name)
+    if project:
+        os.execl(str(Path(__file__).with_name("term-workspace")), "term-workspace", str(path))
+    os.execlp("xdg-open", "xdg-open", str(path))
+
+
+def aliases(config):
+    """Offer literal OpenSSH aliases, never execute arbitrary picker text."""
+    names = set()
+    for line in config.splitlines():
+        match = re.match(r"^\s*Host(?:\s*=\s*|\s+)(.+)", line, re.I)
+        if match:
+            names.update(n for n in shlex.split(match[1], comments=True)
+                         if re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*", n))
+    return sorted(names, key=str.lower)
+
+
+def ssh():
+    names = aliases((HOME / ".ssh/config").read_text())
+    if not names:
+        raise ValueError("No literal Host aliases found in ~/.ssh/config.")
+    host = picker("SSH", "\n".join(names).encode(), nul=False).decode()
+    if host in names:
+        os.execlp("ssh", "ssh", host)
+
+
+def clipboard():
+    if not shutil.which("cliphist"):
+        raise ValueError("Install cliphist and enable clipboard history in your Wayland desktop first.")
+    entries = sp.run(["cliphist", "list"], stdout=sp.PIPE, stderr=sp.PIPE)
+    if not entries.stdout:
+        raise ValueError("No clipboard entries available. Enable clipboard history in Noctalia "
+                         "or start a cliphist watcher, then copy something.")
+    item = picker("Copy from history", entries.stdout, nul=False)
+    # Preserve binary images and trailing newlines. Never auto-paste content.
+    data = sp.run(["cliphist", "decode"], input=item + b"\n", stdout=sp.PIPE, check=True)
+    sp.run(["wl-copy"], input=data.stdout, check=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("keys", "files", "projects", "clipboard", "ssh"))
+    parser.add_argument("--print", action="store_true", help="Print the guide without a pager")
+    args = parser.parse_args()
+    if args.action == "keys":
+        if args.print or not sys.stdout.isatty():
+            keys(shutil.get_terminal_size().columns)
+        else:
+            text = io.StringIO()
+            with redirect_stdout(text):
+                keys(os.get_terminal_size().columns)
+            sp.run(["less", "-R", "-+F", "-P  q close   / search   arrows scroll"],
+                   input=text.getvalue().encode(), check=True)
+    elif args.action in ("files", "projects"):
+        find(project=args.action == "projects")
+    elif args.action == "ssh":
+        ssh()
+    else:
+        clipboard()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, sp.CalledProcessError) as error:
+        print(f"term-action: {error}", file=sys.stderr)
+        if sys.stdin.isatty():
+            input("Press Enter to return.")
+        sys.exit(1)

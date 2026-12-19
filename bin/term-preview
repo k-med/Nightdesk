@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Text previews for local office files and tagged audio. No Office runtime."""
+import argparse
+import json
+import re
+import subprocess
+import xml.etree.ElementTree as ET
+import zipfile
+from pathlib import Path
+
+MAX_XML = 8 * 1024 * 1024
+MAX_LINES = 500
+
+
+def clean(text):
+    """Strip control characters, including bidi overrides and terminal escapes."""
+    return " ".join("".join(c if c.isprintable() else " " for c in text[:4096]).split())
+
+
+def read_xml(archive, member):
+    info = archive.getinfo(member)
+    if info.file_size > MAX_XML:
+        raise ValueError("oversize XML")
+    # Office XML is normally UTF-8. Avoid encodings that can hide a DOCTYPE.
+    content = archive.read(member).decode("utf-8-sig")
+    if "\0" in content or "<!DOCTYPE" in content or "<!ENTITY" in content:
+        raise ValueError("unsupported XML declaration")
+    return ET.fromstring(content)
+
+
+def text_of(element):
+    return "".join(element.itertext())
+
+
+def paragraphs(root):
+    for p in root.iter():
+        tag = p.tag.rsplit("}", 1)[-1]
+        if tag in ("p", "h"):
+            yield text_of(p)
+
+
+def rows(sheet, strings):
+    for row in sheet.iterfind(".//{*}row"):
+        values = []
+        for cell in row.iterfind("{*}c"):
+            raw = cell.findtext("{*}v", "")
+            if cell.get("t") == "s" and raw.isdigit():
+                index = int(raw)
+                raw = strings[index] if index < len(strings) else "?"
+            elif cell.get("t") == "inlineStr":
+                raw = text_of(cell)
+            values.append(raw[:256])
+            if len(values) >= 48:
+                break
+        yield "  │  ".join(values)
+
+
+def office_lines(archive, suffix):
+    if suffix == ".docx":
+        yield from paragraphs(read_xml(archive, "word/document.xml"))
+    elif suffix in (".odt", ".odp", ".ods"):
+        yield from paragraphs(read_xml(archive, "content.xml"))
+    elif suffix in (".xlsx", ".pptx"):
+        slides = suffix == ".pptx"
+        section = "ppt/slides/slide" if slides else "xl/worksheets/sheet"
+        strings = []
+        if not slides and "xl/sharedStrings.xml" in archive.namelist():
+            root = read_xml(archive, "xl/sharedStrings.xml")
+            strings = [text_of(si) for si in root.iterfind("{*}si")]
+        pattern = re.compile(section + r"(\d{1,6})\.xml$")
+        parts = sorted((int(m[1]), name) for name in archive.namelist() if (m := pattern.fullmatch(name)))
+        remaining = MAX_XML
+        for n, name in parts[:50]:
+            remaining -= archive.getinfo(name).file_size
+            if remaining < 0:
+                yield "… preview limit reached"
+                return
+            yield f"{'Slide' if slides else 'Sheet'} {n}"
+            part = read_xml(archive, name)
+            yield from paragraphs(part) if slides else rows(part, strings)
+    else:
+        raise ValueError("unsupported format")
+
+
+def office(path):
+    if path.stat().st_size > 128 * 1024 * 1024:
+        raise ValueError("oversize archive")
+    with zipfile.ZipFile(path) as archive:
+        budget = 65536
+        for i, line in enumerate(office_lines(archive, path.suffix.lower())):
+            if i >= MAX_LINES or budget <= 0:
+                print("… preview limit reached")
+                break
+            value = clean(line)
+            if value:
+                print(value)
+                budget -= len(value)
+        if budget == 65536:
+            print("No text found")
+
+
+def audio(path):
+    cmd = [
+        "ffprobe", "-v", "error", "-protocol_whitelist", "file",
+        "-format_whitelist", "aac,flac,mp3,ogg,mov,mp4,m4a,3gp,3g2,mj2,wav,aiff,asf,wv,ape",
+        "-select_streams", "a:0", "-of", "json",
+        "-show_entries", "format=duration:format_tags=title,artist,album,album_artist,track,date:"
+        "stream=codec_name,sample_rate:stream_tags=title,artist,album,album_artist,track,date",
+        "-i", str(path),
+    ]
+    data = json.loads(subprocess.check_output(cmd, timeout=4, stderr=subprocess.DEVNULL))
+    fmt = data.get("format", {})
+    stream = data["streams"][0]
+    tags = {k.lower(): clean(v) for source in (stream, fmt) for k, v in source.get("tags", {}).items()}
+    print(tags.get("title") or clean(path.stem))
+    print(tags.get("artist") or tags.get("album_artist") or "Unknown artist")
+    print("  ·  ".join(filter(None, (tags.get("album"), tags.get("date", "")[:4]))))
+    details = [stream.get("codec_name", "").upper()]
+    if "sample_rate" in stream:
+        details.append(f"{int(stream['sample_rate']) / 1000:g} kHz")
+    if "duration" in fmt:
+        minutes, seconds = divmod(int(float(fmt["duration"])), 60)
+        details.append(f"{minutes}:{seconds:02}")
+    if "track" in tags:
+        details.append("#" + tags["track"])
+    print("  ·  ".join(details))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=["office", "audio"])
+    parser.add_argument("file", type=Path)
+    args = parser.parse_args()
+    try:
+        if not args.file.is_file():
+            raise ValueError("expected local file")
+        (office if args.mode == "office" else audio)(args.file.absolute())
+    except (OSError, ValueError, KeyError, RuntimeError, ET.ParseError, zipfile.BadZipFile,
+            IndexError, OverflowError, subprocess.SubprocessError):
+        print("Preview unavailable for this file")

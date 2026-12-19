@@ -1,0 +1,59 @@
+# Launch
+Space         This guide
+N             New window
+G             Codex
+F4            Resume Codex
+L             Workspace here
+Alt+L         Choose project
+Y             Yazi split
+A             Albums
+F             Find and open file
+O             Folder in desktop
+M             Neovim
+B             System monitor
+K             SSH aliases
+X             Clipboard history
+
+# Windows
+Enter         Split left / right
+D             Split top / bottom
+Arrows        Focus pane
+Z             Zoom / restore
+[ or ]        Cycle panes
+R             Resize mode
+Alt+Left      Move pane back
+Alt+Right     Move pane forward
+W             Close pane
+F10           Toggle maximized
+T             New tab
+Q             Close tab
+Tab           Previous tab
+Alt+T         Rename tab
+, or .        Reorder tabs
+Ctrl+Tab *    Next tab
+S             Save session
+Alt+S         Load session
+
+# Text and history
+C or V        Copy / paste
+U             Unicode picker
+/             Find in history
+H             Browse history
+PageUp/Down   Page through history
+Home/End      Top / bottom
+I             Last output
+E             Open URL
+P then F      Insert path
+P then L      Insert line
+
+# Display
++ or -        Change font size
+Backspace     Reset size
+Alt+Up        More opaque
+Alt+Down      More transparent
+F11           Fullscreen
+F2            Edit config
+F5            Reload config
+F6            Inspect config
+F3            Command palette
+F1            Kitty manual
