@@ -37,7 +37,7 @@ Bookmarks assume conventional English folder names. Edit [keymap.toml](../config
 
 ## Requirements and checks
 
-Tested with Yazi 26.9.1 on Linux. The Lua plugins use its current preview and header interfaces. Older releases may need different configuration. Yazi must be able to find `term-preview` and `term-albums` on `PATH`. No plugin manager or Python packages are needed.
+Tested with Yazi 26.9.1 on Linux. The Lua plugins use its current preview and header interfaces. Older releases may need different configuration. Yazi must be able to find `term-preview` and `side-a` on `PATH`. No plugin manager or Python packages are needed.
 
 | Feature | Programs |
 | --- | --- |

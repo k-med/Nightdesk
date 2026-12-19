@@ -1,6 +1,0 @@
-/.build.*/
-/src/
-/pkg/
-/side-a-*
-/*.pkg.tar*
-/*.src.tar*

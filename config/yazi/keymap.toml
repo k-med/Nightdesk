@@ -5,7 +5,7 @@ prepend_keymap = [
   { on = ["g", "v"], run = "cd ~/Videos", desc = "Videos" },
   { on = ["g", "w"], run = "cd ~/Documents", desc = "Documents" },
   { on = ["g", "r"], run = "cd ~/Projects", desc = "Projects" },
-  { on = ["g", "a"], run = "shell --block 'term-albums .'", desc = "Side A · browse albums here" },
+  { on = ["g", "a"], run = "shell --block 'side-a .'", desc = "Side A · browse albums here" },
   { on = ["g", "s"], run = "shell --block 'git --no-optional-locks -c color.status=always status --short --branch 2>&1 | less -R -+F'", desc = "Git branch and status" },
   { on = ["c", "p"], run = "copy path", desc = "Copy full path" },
 ]

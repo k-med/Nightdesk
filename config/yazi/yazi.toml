@@ -18,7 +18,7 @@ prepend_previewers = [
 ]
 
 [opener]
-album = [{ run = 'term-albums %d1', desc = "Browse albums in this folder", block = true, for = "linux" }]
+album = [{ run = 'side-a %d1', desc = "Browse albums in this folder", block = true, for = "linux" }]
 
 [open]
 prepend_rules = [

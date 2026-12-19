@@ -81,7 +81,7 @@ print(json.dumps([str(errors), bindings, tab.active_window_idx, callable(draw),
         errors, keys, focus, bar, windows = info
         self.assertEqual(errors, "[]")
         self.assertEqual(len(keys["a"]), 1)
-        self.assertIn("term-albums", keys["a"][0])
+        self.assertIn("side-a", keys["a"][0])
         self.assertTrue(any("--type path" in x for x in keys["p"]))
         self.assertEqual(focus, 0)
         self.assertTrue(bar)

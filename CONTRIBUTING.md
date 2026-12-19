@@ -10,7 +10,7 @@ Use Linux, Python 3.10 or newer, FFmpeg, mpv and Kitty 0.51. Python 3.11+ enable
 ./check.sh
 ```
 
-The tests create disposable homes, generate audio and documents, and run mpv with a silent output device. The mpv test needs local socket pairs. The Kitty parser test skips when a recent Kitty is unavailable. The check script validates shell syntax and checks TOML when supported. Exercise the affected shortcuts in Kitty and Yazi before opening a pull request.
+The tests create disposable homes, generate audio and documents, and check the Side A installer against synthetic files. The Kitty parser test skips when a recent Kitty is unavailable. The check script validates shell syntax and checks TOML when supported. Exercise the affected shortcuts in Kitty and Yazi before opening a pull request.
 
 ## Manual checks
 
@@ -20,11 +20,9 @@ The tests create disposable homes, generate audio and documents, and run mpv wit
 - In Side A, try a multidisc album, a compilation and a track without art. Seek and let one song play through to the next.
 - Browse an image, a PDF, an Office document and an audio file in Yazi, then try the Git status pager.
 
-## Standalone packaging
+## Side A integration
 
-The [Side A recipe](packaging/aur) is for local review and has not been
-submitted to the AUR. For packaging changes, check that `side-a` runs without
-the Nightdesk profile. Report the Arch version and package build steps.
+Develop, test and package the player in [Side A](https://github.com/k-med/Side-A). Nightdesk only maintains the integration and [version pin](side-a.lock.json). For a new release, use `python3 tools/pin-player.py /path/to/Side-A` with a clean tagged checkout. Check the digest against the published SHA256SUMS, review the lock diff, run `./check.sh` and test `./install.py --side-a-file /path/to/Side-A/src/side_a.py` before applying.
 
 ## Reporting issues
 

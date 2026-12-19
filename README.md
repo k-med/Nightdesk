@@ -44,8 +44,8 @@ For the three-pane layout, set up [Codex CLI](https://developers.openai.com/code
 ### 2. Preview and apply
 
 ```sh
-git clone https://github.com/k-med/terminal.git
-cd terminal
+git clone https://github.com/k-med/Nightdesk.git
+cd Nightdesk
 ./install.py
 ```
 
@@ -86,17 +86,15 @@ Restore stops if it detects later edits. Review them before proceeding. Package 
 
 ## Side A
 
-Nightdesk includes an album player for local music. Pick an album artist, press **Tab** to browse records, then **Enter** to play one in disc and track order. Browse the next record while you listen. Press **g** to return to the playing album, **v** to cycle visualizers or **f** to fill the pane with the spectrum.
+Nightdesk installs [Side A](https://github.com/k-med/Side-A), a standalone album player for local music. Pick an album artist, press **Tab** to browse records, then **Enter** to play one in disc and track order. Browse the next record while you listen. Press **g** to return to the playing album, **v** to cycle visualizers or **f** to fill the pane with the spectrum.
 
-![Side A showing album artists, artwork, track order and a live audio spectrum](docs/images/albums.png)
+![Side A showing album artists, artwork, track order and a live audio spectrum](https://raw.githubusercontent.com/k-med/Side-A/v1.2.0/docs/images/albums.png)
 
-Run `side-a` or `term-albums` after installation. To try Side A alone, run the following from the checkout in Kitty with Python 3.10+, FFmpeg and mpv installed.
+Open with **Ctrl+Shift+A** or run `side-a`. A managed installation also provides the original `term-albums` command.
 
-```sh
-./bin/term-albums "$HOME/Music"
-```
+Nightdesk downloads one [pinned release](side-a.lock.json) on first install or upgrade. It checks the SHA-256 digest before writing any files. The dry run stays offline. Existing independent installations stay under their own package manager. Use `./install.py --apply --skip-side-a` to omit the player, or `./install.py --apply --side-a-file /path/to/side-a` with a matching executable for an offline installation.
 
-[Watch the 16-second demo](https://github.com/k-med/terminal/releases/download/v1.1.0/side-a.mp4) with original demo audio. See [library setup, artwork and controls](docs/music.md). The [standalone Arch package recipe](packaging/aur) is available for review. It has not been submitted to the AUR.
+[Watch the demo](https://github.com/k-med/Side-A/releases/download/v1.2.0/side-a.mp4) · [Controls and library setup](https://github.com/k-med/Side-A/blob/main/docs/music.md) · [Standalone downloads](https://github.com/k-med/Side-A/releases/latest) · [Arch package recipe](https://github.com/k-med/Side-A/tree/main/packaging/aur)
 
 ## Screenshots
 
