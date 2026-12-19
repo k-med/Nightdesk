@@ -1,15 +1,15 @@
-# Share Terminal
+# Share Nightdesk
 
-[Download the 1600 × 900 card](https://raw.githubusercontent.com/k-med/terminal/main/docs/images/share.png) or use the [album player screenshot](images/albums.png).
+[Download the social card](https://raw.githubusercontent.com/k-med/terminal/main/docs/images/share.png) · [Full workspace](images/workspace.png) · [Side A](images/albums.png) · [16-second Side A demo with sound](https://github.com/k-med/terminal/releases/download/v1.1.0/side-a.mp4)
 
-![Terminal social preview](images/share.png)
+![Nightdesk with a searchable shortcut guide on the left, Yazi and a shell on the right, and tabs across the bottom](images/share.png)
 
 ## Short post
 
-I built a Kitty setup for coding and listening to whole albums. Pick an album artist, hit Enter and let the record play through, complete with cover art and a live spectrum. Includes Yazi previews and a Codex workspace.
+I built Nightdesk, a Kitty workspace for Linux. Open a project, preview files beside your code and save the layout for tomorrow. Its music player, Side A, plays whole albums with cover art and a live spectrum.
 
 https://github.com/k-med/terminal
 
 ## Image description
 
-A charcoal Linux terminal with sage and lavender text. Aster Vale’s Ember Coast is playing. Artist and album lists sit alongside a sunset cover, the track order and an audio spectrum.
+Nightdesk uses charcoal, sage and lavender. A shortcut guide fills the left pane. Yazi sits above a shell on the right. A tab bar runs along the bottom.

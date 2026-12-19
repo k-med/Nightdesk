@@ -1,0 +1,3 @@
+#!/bin/sh
+# Keep the same portable player file for Nightdesk and standalone installs.
+exec "$(dirname "$0")/term-albums" "$@"

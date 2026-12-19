@@ -1,4 +1,4 @@
-# Kitty daily controls
+# Nightdesk shortcuts
 
 Press **Ctrl+Shift+Space** for a searchable guide inside the active pane. Use
 `/` to search, `n` for the next match, and `q` to return. The guide adapts to the
@@ -13,19 +13,26 @@ Hold **Ctrl+Shift** and press the key in the left column. An additional
 | Key | Action |
 | --- | --- |
 | Space | Show shortcut guide |
-| A | Open the [album player](music.md) in a tab |
+| A | Open [Side A](music.md) in a tab |
 | G / F4 | Start Codex / pick a conversation to resume in this directory |
 | L / Alt+L | Open a workspace here / pick a project first |
 | Y | Split off [Yazi](yazi.md) beside the current pane |
 | F / O | Find a file to open / open this folder in the desktop file manager |
 | M / B | Open Neovim / btop |
-| K | Choose a literal Host alias from `~/.ssh/config` and run OpenSSH |
+| K | Select a saved host and connect with OpenSSH |
 | X | Pick a clipboard entry and copy it back to the Wayland clipboard |
 | F3 | Search Kitty commands |
 
 The file finder respects fd's ignore rules. It hands the selected file to
-`xdg-open`, so your desktop decides which app opens it. The SSH menu skips
-wildcards and does not expand Include files. Use `ssh hostname` for other hosts.
+`xdg-open`, so your desktop decides which app opens it.
+
+### SSH privacy
+
+Nightdesk reads literal `Host` aliases from `~/.ssh/config` each time you open
+the picker. The list stays local and the picker saves no copy. Press Esc to
+leave or select an alias to start OpenSSH. The picker skips wildcards and
+`Include` files. Use `ssh hostname` for other hosts. Close the menu before
+sharing your screen if hostnames are private.
 
 ### Workspaces
 
@@ -89,6 +96,13 @@ release the modifiers after pressing `P`.
 | Alt+Up / Alt+Down | Increase / decrease opacity |
 | F10 / F11 | Toggle maximized / fullscreen |
 | F1 / F2 / F5 / F6 | Kitty manual / edit / reload / inspect settings |
+
+## Troubleshooting
+
+If a shortcut closes immediately, run its command from Fish or another shell.
+Try `command -v codex`, `command -v term-workspace` or `command -v side-a` to
+check the executable path. If you changed the profile, open a new Kitty window.
+Use **Ctrl+Shift+F6** to inspect the active Kitty settings.
 
 ## Dependencies and customization
 

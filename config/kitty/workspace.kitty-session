@@ -1,5 +1,5 @@
 # The directory comes from term-workspace, never from interpolated session text.
-new_tab Workspace
+new_tab Nightdesk
 layout splits
 launch --title=Codex codex
 focus

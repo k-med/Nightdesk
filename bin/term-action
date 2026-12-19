@@ -26,7 +26,7 @@ def keys(width):
     cols = 2 if width >= 80 else 1
     margin = "  " if width >= 40 else ""
     line = "─" * min(76, max(20, width - 4))
-    print(f"\n{margin}{SAGE}KITTY   /   QUICK KEYS{RESET}")
+    print(f"\n{margin}{SAGE}NIGHTDESK   /   QUICK KEYS{RESET}")
     print(f"{margin}{STEEL}Hold Ctrl+Shift except *{RESET}")
     print(f"{margin}{STEEL}{line}{RESET}")
     groups = (KITTY / "keys.txt").read_text().split("# ")

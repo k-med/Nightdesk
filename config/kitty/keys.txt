@@ -6,7 +6,7 @@ F4            Resume Codex
 L             Workspace here
 Alt+L         Choose project
 Y             Yazi split
-A             Albums
+A             Side A · Albums
 F             Find and open file
 O             Folder in desktop
 M             Neovim

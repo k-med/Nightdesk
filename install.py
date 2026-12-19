@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install the Terminal profile for one user, with a reversible change plan."""
+"""Install the Nightdesk profile for one user, with a reversible change plan."""
 import argparse
 import hashlib
 import json

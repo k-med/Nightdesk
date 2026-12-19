@@ -1,23 +1,30 @@
-# Contributing
+# Contributing to Nightdesk
 
 Please keep changes small enough to test independently. For UI changes include the terminal size, the Kitty and Yazi versions, and a screenshot with synthetic data. A narrow split and a full window should both remain usable.
 
 ## Run locally
 
-Use Linux, Python 3.10 or newer, FFmpeg, mpv and Kitty 0.51. Run from the repository root.
+Use Linux, Python 3.10 or newer, FFmpeg, mpv and Kitty 0.51. Python 3.11+ enables the TOML syntax check. Run from the repository root.
 
 ```sh
 ./check.sh
 ```
 
-The tests create disposable homes, generate audio and documents, and run mpv with a silent output device. The mpv test needs local socket pairs. The Kitty parser test skips when a recent Kitty is unavailable. The check script validates shell syntax and TOML as well. Exercise the actual Kitty and Yazi UI locally as well.
+The tests create disposable homes, generate audio and documents, and run mpv with a silent output device. The mpv test needs local socket pairs. The Kitty parser test skips when a recent Kitty is unavailable. The check script validates shell syntax and checks TOML when supported. Exercise the affected shortcuts in Kitty and Yazi before opening a pull request.
 
 ## Manual checks
 
 - Open a new Kitty window. Resize a split and check that the hint bar leaves room for tab titles.
 - Press Ctrl+Shift+Space. Search for a shortcut, close the guide and confirm focus returns.
-- Test an album with disc and track numbers, a compilation, a file with no art, a seek and a track transition.
+- Choose a test project with spaces in its path. Check each pane starts in that folder, then save and reopen a session.
+- In Side A, try a multidisc album, a compilation and a track without art. Seek and let one song play through to the next.
 - Browse an image, a PDF, an Office document and an audio file in Yazi, then try the Git status pager.
+
+## Standalone packaging
+
+The [Side A recipe](packaging/aur) is for local review and has not been
+submitted to the AUR. For packaging changes, check that `side-a` runs without
+the Nightdesk profile. Report the Arch version and package build steps.
 
 ## Reporting issues
 

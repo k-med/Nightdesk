@@ -1,0 +1,19 @@
+pkgbase = side-a
+	pkgdesc = Terminal music player for complete albums with artwork and spectrum visualizations
+	pkgver = 1.1.0
+	pkgrel = 1
+	url = https://github.com/k-med/terminal
+	arch = any
+	license = MIT
+	depends = python>=3.10
+	depends = ffmpeg
+	depends = mpv
+	optdepends = kitty: inline cover artwork
+	source = side-a-1.1.0.py::https://raw.githubusercontent.com/k-med/terminal/v1.1.0/bin/term-albums
+	source = side-a-1.1.0-LICENSE::https://raw.githubusercontent.com/k-med/terminal/v1.1.0/LICENSE
+	source = side-a-1.1.0-music.md::https://raw.githubusercontent.com/k-med/terminal/v1.1.0/docs/music.md
+	sha256sums = 0bb91420e2762247750137e610cd94b16187b56c157a322edd0037103e754dc1
+	sha256sums = 8dcb727539871ed6d9d16a71d2999676b1320219934b1387dfea2a12d5e3ba92
+	sha256sums = 49fdb0a8da2971e46c519154fae57391da395c349de18d57db3c2782a33cdf6b
+
+pkgname = side-a

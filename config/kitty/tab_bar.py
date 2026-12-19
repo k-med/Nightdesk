@@ -10,7 +10,7 @@ def draw_tab(data, screen, tab, before, width, index, last, extra):
 
     # ASCII labels keep the cell count independent of the selected font.
     cursor = screen.cursor
-    groups = ("G Codex", "Y Files", "A Albums", "L Workspace", "Z Zoom", "T Tab")
+    groups = ("G Codex", "Y Files", "A Side A", "L Workspace", "Z Zoom", "T Tab")
     for n in range(len(groups), -1, -1):
         hints = "   ".join(groups[:n])
         prefix = f"Ctrl+Shift   {hints}   " if n else "Ctrl+Shift+"

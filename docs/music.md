@@ -1,6 +1,6 @@
-# Albums
+# Side A
 
-Press **Ctrl+Shift+A** in Kitty. Pick an artist with the arrow keys, press **Tab** to browse their albums, then press **Enter** to play a record from the beginning. You can browse another artist while listening. Press **g** to jump back to the playing album.
+Run `side-a` from a terminal, or press **Ctrl+Shift+A** in Nightdesk. The original `term-albums` command still works. Pick an artist with the arrow keys, press **Tab** to browse their albums, then press **Enter** to play a record from the beginning. You can browse another artist while listening. Press **g** to jump back to the playing album.
 
 The player queues one complete album in mpv, in disc and track order, with gapless audio enabled. Playback ends after the last track. Closing the tab ends playback too.
 
@@ -9,8 +9,8 @@ The player queues one complete album in mpv, in disc and track order, with gaple
 The default folder is `~/Music`. If the folder is empty or missing, the player asks for a path. You can also open a specific collection from a shell.
 
 ```sh
-term-albums "/path/to/My Music"
-term-albums --play "/path/to/One Album"
+side-a "/path/to/My Music"
+side-a --play "/path/to/One Album"
 ```
 
 To change the default for the shortcut, set the following in your Kitty configuration and open a new window.
@@ -32,9 +32,20 @@ env TERMINAL_MUSIC_DIR=/mnt/media/Music
 | `p` / `n` | Previous or next track |
 | `[` / `]` | Seek back or forward ten seconds |
 | `-` / `+` | Change volume by five percentage points |
-| `v` | Cycle through mirrored spectrum, linear layout and hidden bars |
+| `v` | Cycle Prism, Drift, Pulse and off |
+| `f` | Expand the visualizer during playback or return to your library |
 | `g` | Return to the playing album |
 | `q` | Stop and exit |
+
+## Visualizers
+
+- **Prism** places low frequencies in the center with mirrored banks of colored bars, fading peaks and a seven-step brightness ramp.
+- **Drift** weaves a moving ribbon out of Braille dots. The music changes its shape and density.
+- **Pulse** spreads the spectrum from left to right and draws each band both above and below the center line.
+
+Press **v** to switch styles and **f** to expand. Browsing or searching brings the library back. Pause freezes the visualization. To choose a starting style, run `side-a --visual drift`. Valid values are `prism`, `drift`, `pulse` and `off`. Use a UTF-8, 256-color terminal for the full palette.
+
+[Watch the demo](https://github.com/k-med/terminal/releases/download/v1.1.0/side-a.mp4) · [See the expanded view](https://github.com/k-med/terminal/blob/v1.1.0/docs/images/drift.png)
 
 ## Tags, artwork and sound
 
@@ -47,6 +58,6 @@ env TERMINAL_MUSIC_DIR=/mnt/media/Music
 
 ## Standalone use
 
-Run `bin/term-albums` from this checkout with Python 3.10+ including curses, FFmpeg with ffprobe and the showfreqs filter, and mpv with JSON IPC support. No pip packages are required. Use a UTF-8 terminal with 256 colours. The browser supports AAC, AIFF, ALAC, APE, FLAC, M4A, MP3, Ogg, Opus, WAV, WMA and WavPack files that the local decoders can read.
+Use `side-a` from the standalone Arch package or run `./bin/term-albums` from the Nightdesk checkout with Python 3.10+ including curses, FFmpeg with ffprobe and the showfreqs filter, and mpv with JSON IPC support. No pip packages are required. Use a UTF-8 terminal with 256 colours. The browser supports AAC, AIFF, ALAC, APE, FLAC, M4A, MP3, Ogg, Opus, WAV, WMA and WavPack files that the local decoders can read.
 
-For a silent preview use `term-albums --play --silent DIRECTORY`. For a machine-readable index use `term-albums --list DIRECTORY`. Review that JSON before sharing it because it includes local paths. The tests generate temporary audio and use mpv's null output, so they never need your personal collection or speakers.
+For a silent preview use `side-a --play --silent DIRECTORY`. For a machine-readable index use `side-a --list DIRECTORY`. Review that JSON before sharing it because it includes local paths. The tests generate temporary audio and use mpv's null output, so they never need your personal collection or speakers.
